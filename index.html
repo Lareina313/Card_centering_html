@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CenterCheck</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+:root {
+  --bg:    #000;
+  --bg2:   #1C1C1E;
+  --bg3:   #2C2C2E;
+  --sep:   rgba(255,255,255,0.1);
+  --txt:   #fff;
+  --dim:   rgba(255,255,255,0.45);
+  --blue:  #0A84FF;
+  --green: #30D158;
+  --amber: #FF9F0A;
+  --red:   #FF453A;
+}
+html, body {
+  width:100%; height:100%;
+  background:var(--bg);
+  color:var(--txt);
+  font-family:-apple-system, system-ui, sans-serif;
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+.app {
+  display:flex; flex-direction:column;
+  width:100%; height:100vh; height:100dvh;
+  max-width:430px; margin:0 auto;
+}
+
+/* status */
+.statusbar {
+  flex-shrink:0;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 22px 2px;
+  font-size:15px; font-weight:600;
+}
+.si { display:flex; gap:5px; align-items:center; }
+
+/* nav */
+.nav {
+  flex-shrink:0; position:relative;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:4px 14px 8px;
+}
+.nav-title { font-size:17px; font-weight:600; letter-spacing:-.3px; position:absolute; left:50%; transform:translateX(-50%); }
+.nbtn {
+  position:relative; z-index:2;
+  background:rgba(255,255,255,.09); border:none;
+  color:var(--blue); font-size:14px; font-weight:500;
+  padding:5px 13px; border-radius:20px;
+  cursor:pointer; font-family:inherit;
+  transition:opacity .12s; text-decoration:none; display:inline-block;
+}
+.nbtn:active { opacity:.5; }
+.nbtn.red { color:var(--red); }
+
+/* canvas area */
+.carea {
+  flex-shrink:0;
+  position:relative;
+  background:#111;
+  overflow:hidden;
+  aspect-ratio:5/7;
+  max-height:calc(100dvh - 170px);
+  width:100%;
+}
+
+#dc {
+  display:block;
+  width:100%; height:100%;
+  user-select:none; -webkit-user-select:none;
+}
+
+/* upload overlay — MUST have pointer-events:auto so taps work */
+.upl {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  gap:12px; cursor:pointer;
+  pointer-events:auto;   /* <-- critical */
+  z-index:5;
+}
+.upl-icon {
+  width:64px; height:64px;
+  background:rgba(255,255,255,.07); border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:28px;
+}
+.upl-title { font-size:16px; font-weight:600; }
+.upl-sub { font-size:13px; color:var(--dim); text-align:center; line-height:1.55; }
+.upl-sub b { color:var(--blue); font-weight:500; }
+
+/* zoom pill */
+.zpill {
+  position:absolute; bottom:10px; left:10px;
+  background:rgba(10,10,12,.8); backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.12); border-radius:8px;
+  padding:3px 9px; font-size:11px; font-weight:600; color:var(--dim);
+  pointer-events:none; display:none; z-index:10;
+}
+.zbw {
+  position:absolute; bottom:10px; right:10px;
+  display:none; flex-direction:column; gap:3px; z-index:10;
+}
+.zbtn {
+  width:36px; height:36px;
+  background:rgba(10,10,12,.8); backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.12); border-radius:10px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:22px; font-weight:300; color:var(--txt);
+  cursor:pointer; user-select:none;
+}
+.zbtn:active { opacity:.45; }
+
+/* results */
+.rbar {
+  flex:1; min-height:0;
+  background:var(--bg2); border-top:1px solid var(--sep);
+  display:none; flex-direction:column; justify-content:center;
+  padding:12px 14px; gap:10px;
+}
+.rbar.on { display:flex; }
+.rrow { display:flex; gap:10px; }
+.rcard {
+  flex:1; background:var(--bg3); border-radius:13px;
+  padding:10px 13px; display:flex; flex-direction:column; gap:7px;
+}
+.rlabel {
+  font-size:10px; font-weight:600; text-transform:uppercase;
+  letter-spacing:.6px; color:var(--dim);
+}
+.rval {
+  font-size:17px; font-weight:700; letter-spacing:-.4px;
+  font-variant-numeric:tabular-nums; line-height:1;
+  color:rgba(255,255,255,.25);
+}
+.rtrack {
+  height:4px; background:rgba(255,255,255,.08);
+  border-radius:2px; position:relative; overflow:hidden;
+}
+.rfill {
+  position:absolute; top:0; height:100%;
+  left:50%; transform:translateX(-50%);
+  width:0; border-radius:2px;
+  transition:width .2s, background .2s;
+}
+.rmid {
+  position:absolute; left:50%; top:0; width:1px; height:100%;
+  background:rgba(255,255,255,.2); transform:translateX(-50%);
+}
+.grow { display:flex; align-items:center; justify-content:space-between; }
+.glabel { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--dim); }
+.gpill {
+  font-size:12px; font-weight:700; padding:3px 11px; border-radius:10px;
+  display:none; letter-spacing:.1px;
+}
+.gpill.g { background:rgba(48,209,88,.15); color:var(--green); }
+.gpill.w { background:rgba(255,159,10,.15); color:var(--amber); }
+.gpill.b { background:rgba(255,69,58,.15);  color:var(--red); }
+
+input[type=file] { display:none; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span id="clk">9:41</span>
+    <div class="si">
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="white"><rect x="0" y="2.5" width="3" height="8.5" rx="1" opacity=".3"/><rect x="4.5" y="1.5" width="3" height="9.5" rx="1" opacity=".55"/><rect x="9" y="0" width="3" height="11" rx="1" opacity=".8"/><rect x="13.5" y="0" width="2.5" height="11" rx="1"/></svg>
+      <svg width="24" height="11" viewBox="0 0 24 11" fill="white"><rect x=".5" y=".5" width="20" height="10" rx="3" stroke="white" stroke-opacity=".3" fill="none"/><rect x="2" y="2" width="15" height="7" rx="1.5"/><path d="M22 3.8v3.4c.8-.3 1.3-.9 1.3-1.7S22.8 4.1 22 3.8z" opacity=".4"/></svg>
+    </div>
+  </div>
+
+  <!-- Nav bar -->
+  <div class="nav">
+    <button class="nbtn red" id="clrbtn" style="display:none" onclick="clearCard()">Clear</button>
+    <div class="nav-title">CenterCheck</div>
+    <label class="nbtn" for="fi">Import</label>
+  </div>
+
+  <!-- Canvas area -->
+  <div class="carea" id="carea">
+    <canvas id="dc"></canvas>
+
+    <!-- Upload prompt — tap anywhere in the box -->
+    <div class="upl" id="upl" onclick="fi.click()">
+      <div class="upl-icon">🃏</div>
+      <div class="upl-title">Tap to Import Card</div>
+      <div class="upl-sub">Choose a photo<br><b>Pinch to zoom</b> for precision</div>
+    </div>
+
+    <div class="zpill" id="zpill">100%</div>
+    <div class="zbw" id="zbw">
+      <div class="zbtn" id="zin">+</div>
+      <div class="zbtn" id="zout">−</div>
+    </div>
+
+    <!-- Drag handles injected by JS -->
+  </div>
+
+  <!-- Results -->
+  <div class="rbar" id="rbar">
+    <div class="rrow">
+      <div class="rcard">
+        <div class="rlabel">Left / Right</div>
+        <div class="rval" id="lrv">—</div>
+        <div class="rtrack"><div class="rmid"></div><div class="rfill" id="lrf"></div></div>
+      </div>
+      <div class="rcard">
+        <div class="rlabel">Top / Bottom</div>
+        <div class="rval" id="tbv">—</div>
+        <div class="rtrack"><div class="rmid"></div><div class="rfill" id="tbf"></div></div>
+      </div>
+    </div>
+    <div class="grow">
+      <div class="glabel">PSA Grade</div>
+      <div class="gpill" id="gp"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Hidden file input -->
+<input type="file" id="fi" accept="image/*" onchange="onFileChange(event)">
+
+<script>
+const dc    = document.getElementById('dc');
+const dctx  = dc.getContext('2d');
+const carea = document.getElementById('carea');
+const fi    = document.getElementById('fi');
+
+let srcImg = null;
+const DEF = { to:.04, ti:.12, bi:.88, bo:.96, lo:.04, li:.12, ri:.88, ro:.96 };
+let L = { ...DEF };
+let zoom = 1, panX = 0, panY = 0;
+const MINZ = 1, MAXZ = 10;
+
+// ── Clock ─────────────────────────────────────────────────────
+(function tick() {
+  const n=new Date(),h=n.getHours(),m=n.getMinutes();
+  document.getElementById('clk').textContent=h+':'+(m<10?'0'+m:m);
+  setTimeout(tick,1000);
+})();
+
+// ── File input ────────────────────────────────────────────────
+function onFileChange(e) {
+  if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
+}
+
+function loadFile(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    srcImg = img;
+    zoom=1; panX=0; panY=0;
+    L = { ...DEF };
+    document.getElementById('upl').style.display = 'none';
+    document.getElementById('clrbtn').style.display = '';
+    document.getElementById('zpill').style.display = 'block';
+    document.getElementById('zbw').style.display = 'flex';
+    document.getElementById('rbar').classList.add('on');
+    showHandles(true);
+    syncCanvasSize();
+    requestAnimationFrame(draw);
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+}
+
+function clearCard() {
+  srcImg = null;
+  dctx.clearRect(0,0,dc.width,dc.height);
+  document.getElementById('upl').style.display = 'flex';
+  document.getElementById('clrbtn').style.display = 'none';
+  document.getElementById('zpill').style.display = 'none';
+  document.getElementById('zbw').style.display = 'none';
+  document.getElementById('rbar').classList.remove('on');
+  document.getElementById('gp').style.display = 'none';
+  document.getElementById('lrv').textContent = '—';
+  document.getElementById('tbv').textContent = '—';
+  document.getElementById('lrv').style.color = '';
+  document.getElementById('tbv').style.color = '';
+  document.getElementById('lrf').style.width = '0';
+  document.getElementById('tbf').style.width = '0';
+  showHandles(false);
+  // reset file input so same file can be re-selected
+  fi.value = '';
+}
+
+// ── Canvas sizing ─────────────────────────────────────────────
+function syncCanvasSize() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = carea.clientWidth;
+  const H = carea.clientHeight;
+  if (dc.width !== W*dpr || dc.height !== H*dpr) {
+    dc.width  = W * dpr;
+    dc.height = H * dpr;
+  }
+}
+
+window.addEventListener('resize', () => {
+  if (srcImg) { syncCanvasSize(); draw(); }
+  else { syncCanvasSize(); }
+});
+
+// ── Card rect in CSS px (accounts for letterbox + zoom + pan) ─
+function cardRect() {
+  const dpr = window.devicePixelRatio || 1;
+  const DW = dc.width / dpr;
+  const DH = dc.height / dpr;
+  const ar = srcImg.width / srcImg.height;
+  let bw, bh;
+  if (ar > DW/DH) { bw=DW; bh=DW/ar; }
+  else             { bh=DH; bw=DH*ar; }
+  return {
+    x: (DW-bw)/2 + panX,
+    y: (DH-bh)/2 + panY,
+    w: bw * zoom,
+    h: bh * zoom
+  };
+}
+
+// ── Draw ─────────────────────────────────────────────────────
+const COL = { top:'#FF453A', bot:'#FF9F0A', left:'#40CBE0', right:'#BF5AF2' };
+
+function draw() {
+  if (!srcImg) return;
+  const dpr = window.devicePixelRatio || 1;
+  const DW = dc.width/dpr, DH = dc.height/dpr;
+
+  dctx.save();
+  dctx.scale(dpr, dpr);
+  dctx.clearRect(0, 0, DW, DH);
+
+  const r = cardRect();
+  dctx.drawImage(srcImg, r.x, r.y, r.w, r.h);
+
+  // Line pixel positions
+  const to = r.y + L.to*r.h,  ti = r.y + L.ti*r.h;
+  const bi = r.y + L.bi*r.h,  bo = r.y + L.bo*r.h;
+  const lo = r.x + L.lo*r.w,  li = r.x + L.li*r.w;
+  const ri = r.x + L.ri*r.w,  ro = r.x + L.ro*r.w;
+
+  // Draw 8 dashed lines — 2px, no shadow, no fill, pure color
+  line('h', to, COL.top);
+  line('h', ti, COL.top);
+  line('h', bi, COL.bot);
+  line('h', bo, COL.bot);
+  line('v', lo, COL.left);
+  line('v', li, COL.left);
+  line('v', ri, COL.right);
+  line('v', ro, COL.right);
+
+  dctx.restore();
+
+  positionHandles(r);
+  updateResults();
+}
+
+function line(dir, pos, color) {
+  const dpr = window.devicePixelRatio || 1;
+  const DW = dc.width/dpr, DH = dc.height/dpr;
+  dctx.save();
+  dctx.strokeStyle = color;
+  dctx.lineWidth = 2;
+  dctx.setLineDash([7, 5]);
+  dctx.beginPath();
+  if (dir === 'h') { dctx.moveTo(0, pos);  dctx.lineTo(DW, pos); }
+  else              { dctx.moveTo(pos, 0);  dctx.lineTo(pos, DH); }
+  dctx.stroke();
+  dctx.restore();
+}
+
+// ── Drag handles ──────────────────────────────────────────────
+const HDEFS = [
+  {id:'hto', ax:'y', k:'to', fn:v=>Math.min(v, L.ti-.005)},
+  {id:'hti', ax:'y', k:'ti', fn:v=>Math.max(Math.min(v, L.bi-.008), L.to+.005)},
+  {id:'hbi', ax:'y', k:'bi', fn:v=>Math.max(Math.min(v, L.bo-.005), L.ti+.008)},
+  {id:'hbo', ax:'y', k:'bo', fn:v=>Math.max(v, L.bi+.005)},
+  {id:'hlo', ax:'x', k:'lo', fn:v=>Math.min(v, L.li-.005)},
+  {id:'hli', ax:'x', k:'li', fn:v=>Math.max(Math.min(v, L.ri-.008), L.lo+.005)},
+  {id:'hri', ax:'x', k:'ri', fn:v=>Math.max(Math.min(v, L.ro-.005), L.li+.008)},
+  {id:'hro', ax:'x', k:'ro', fn:v=>Math.max(v, L.ri+.005)},
+];
+
+HDEFS.forEach(def => {
+  const el = document.createElement('div');
+  el.id = def.id;
+  el.style.position = 'absolute';
+  el.style.zIndex = '15';
+  el.style.touchAction = 'none';
+  el.style.cursor = def.ax === 'y' ? 'ns-resize' : 'ew-resize';
+  el.style.display = 'none';
+  carea.appendChild(el);
+
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', e => {
+    if (!el.hasPointerCapture(e.pointerId)) return;
+    e.preventDefault();
+    const cr = carea.getBoundingClientRect();
+    const r  = cardRect();
+    let f = def.ax === 'y'
+      ? (e.clientY - cr.top  - r.y) / r.h
+      : (e.clientX - cr.left - r.x) / r.w;
+    f = Math.max(.001, Math.min(.999, f));
+    L[def.k] = def.fn(f);
+    draw();
+  });
+});
+
+function showHandles(on) {
+  HDEFS.forEach(def => {
+    const el = document.getElementById(def.id);
+    if (el) el.style.display = on ? 'block' : 'none';
+  });
+}
+
+function positionHandles(r) {
+  const HIT = 16;
+  HDEFS.forEach(def => {
+    const el = document.getElementById(def.id);
+    if (!el) return;
+    if (def.ax === 'y') {
+      const y = r.y + L[def.k] * r.h;
+      el.style.left   = '0';
+      el.style.top    = (y - HIT) + 'px';
+      el.style.width  = '100%';
+      el.style.height = (HIT*2) + 'px';
+    } else {
+      const x = r.x + L[def.k] * r.w;
+      el.style.top    = '0';
+      el.style.left   = (x - HIT) + 'px';
+      el.style.width  = (HIT*2) + 'px';
+      el.style.height = '100%';
+    }
+  });
+}
+
+// ── Zoom ──────────────────────────────────────────────────────
+function setZoom(newZ) {
+  zoom = Math.max(MINZ, Math.min(MAXZ, newZ));
+  document.getElementById('zpill').textContent = Math.round(zoom*100) + '%';
+  draw();
+}
+
+document.getElementById('zin' ).addEventListener('click', () => setZoom(zoom + 0.5));
+document.getElementById('zout').addEventListener('click', () => { setZoom(zoom - 0.5); panX=Math.max(0,Math.min(0,panX)); panY=Math.max(0,Math.min(0,panY)); draw(); });
+
+carea.addEventListener('wheel', e => {
+  e.preventDefault();
+  setZoom(zoom * (e.deltaY < 0 ? 1.15 : 0.87));
+}, { passive:false });
+
+// ── Pinch + pan (pointer events on carea) ─────────────────────
+let ptrs={}, pDist=null, pMid=null, panStart=null;
+
+carea.addEventListener('pointerdown', e => {
+  // Don't track if it's a drag handle
+  if (HDEFS.some(d => d.id === e.target.id)) return;
+  carea.setPointerCapture(e.pointerId);
+  ptrs[e.pointerId] = {x:e.clientX, y:e.clientY};
+  const vals = Object.values(ptrs);
+  if (vals.length === 2) {
+    pDist = Math.hypot(vals[1].x-vals[0].x, vals[1].y-vals[0].y);
+    pMid  = {x:(vals[0].x+vals[1].x)/2, y:(vals[0].y+vals[1].y)/2};
+    panStart = null;
+  } else if (vals.length === 1) {
+    panStart = {x:e.clientX, y:e.clientY, px:panX, py:panY};
+  }
+}, {passive:true});
+
+carea.addEventListener('pointermove', e => {
+  if (!ptrs[e.pointerId]) return;
+  ptrs[e.pointerId] = {x:e.clientX, y:e.clientY};
+  const vals = Object.values(ptrs);
+
+  if (vals.length === 2 && pDist !== null) {
+    const d = Math.hypot(vals[1].x-vals[0].x, vals[1].y-vals[0].y);
+    const cr = carea.getBoundingClientRect();
+    const cx = pMid.x - cr.left, cy = pMid.y - cr.top;
+    const ratio = d / pDist;
+    const newZ = Math.max(MINZ, Math.min(MAXZ, zoom * ratio));
+    panX = cx - (cx - panX) * (newZ/zoom);
+    panY = cy - (cy - panY) * (newZ/zoom);
+    zoom = newZ;
+    pDist = d;
+    document.getElementById('zpill').textContent = Math.round(zoom*100)+'%';
+    draw();
+  } else if (vals.length === 1 && zoom > 1 && panStart) {
+    panX = panStart.px + (e.clientX - panStart.x);
+    panY = panStart.py + (e.clientY - panStart.y);
+    draw();
+  }
+},{passive:true});
+
+['pointerup','pointercancel','pointerleave'].forEach(ev =>
+  carea.addEventListener(ev, e => {
+    delete ptrs[e.pointerId];
+    if (Object.keys(ptrs).length < 2) { pDist=null; pMid=null; }
+    if (Object.keys(ptrs).length < 1) panStart=null;
+  })
+);
+
+// ── Results ───────────────────────────────────────────────────
+function updateResults() {
+  const tt=L.ti-L.to, bt=L.bo-L.bi, lt=L.li-L.lo, rt=L.ro-L.ri;
+  setR('lr', lt, rt);
+  setR('tb', tt, bt);
+
+  const lrR=Math.min(lt,rt)/Math.max(lt,rt);
+  const tbR=Math.min(tt,bt)/Math.max(tt,bt);
+  const w=Math.min(lrR,tbR);
+
+  let g, c;
+  if      (w>=45/55){g='GEM MT 10';c='g';}
+  else if (w>=40/60){g='MINT 9';   c='g';}
+  else if (w>=35/65){g='NM-MT 8';  c='w';}
+  else if (w>=30/70){g='NM 7';     c='w';}
+  else if (w>=25/75){g='EX-MT 6';  c='b';}
+  else if (w>=20/80){g='EX 5';     c='b';}
+  else              {g='VG–';      c='b';}
+
+  const gp = document.getElementById('gp');
+  gp.textContent = g; gp.className = 'gpill '+c; gp.style.display = 'block';
+}
+
+function setR(id, a, b) {
+  const v = document.getElementById(id==='lr'?'lrv':'tbv');
+  const f = document.getElementById(id==='lr'?'lrf':'tbf');
+  const tot = a+b; if(tot<=0) return;
+  const pct=a/tot*100, dev=Math.abs(pct-50);
+  const ratio=Math.min(a,b)/Math.max(a,b);
+  const big=Math.max(pct,100-pct), sm=100-big;
+  const col=ratio>=40/60?'var(--green)':ratio>=30/70?'var(--amber)':'var(--red)';
+  v.textContent = big.toFixed(2)+' / '+sm.toFixed(2);
+  v.style.color = col;
+  f.style.width = (dev*2)+'%';
+  f.style.background = col;
+}
+
+// ── Init ─────────────────────────────────────────────────────
+window.addEventListener('load', syncCanvasSize);
+</script>
+</body>
+</html>
